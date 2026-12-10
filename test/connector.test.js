@@ -99,4 +99,36 @@ t('setup on empty spreadsheet', () => {
   assert.ok(E.get({ action: 'config' }).ok);
 });
 
+console.log('Sheet checker and ID filler');
+t('checkSheet passes on demo A but warns about sequential IDs', () => {
+  const r = A.ctx.checkSheet();
+  assert.strictEqual(r.errors.length, 0, r.errors.join(';')); assert.strictEqual(r.people, 4);
+  assert.ok(r.warnings.some(w => /look sequential/.test(w)));
+});
+t('checkSheet catches missing columns, duplicate and blank IDs', () => {
+  const E = tdcsDemo();
+  const rows = E.ss.getSheetByName('Participants').values;
+  rows.push(['TDCS-0001', 'Copy Person', 'X', 'Onsite lecture', '', '', '', 'Paid']);
+  rows.push(['', 'No Id Yet', 'X', 'Mystery ticket', '', '', '', 'Paid']);
+  let r = E.ctx.checkSheet();
+  assert.ok(r.errors.some(e => /TDCS-0001 is used twice/.test(e)));
+  assert.ok(r.errors.some(e => /name but no ID/.test(e)));
+  rows[0][7] = 'Paid status';
+  r = E.ctx.checkSheet();
+  assert.ok(r.errors.some(e => /status_field: column "Payment"/.test(e)));
+});
+t('fillMissingIds makes unique random IDs with the prefix and leaves others alone', () => {
+  const E = seminarDemo();
+  const g = E.ss.getSheetByName('Guests').values;
+  g.push(['', 'New Guest One', 'Physiology', 'Student', '0811']);
+  g.push(['', 'New Guest Two', 'Physiology', 'Staff', '0812']);
+  g.push(['', '', '', '', '']);
+  E.ss.getSheetByName('Config').values.find(r => r[0] === 'id_prefix') || E.ss.getSheetByName('Config').values.push(['id_prefix', 'SEM', '']);
+  assert.strictEqual(E.ctx.fillMissingIds(), 2);
+  const a = g[4][0], b = g[5][0];
+  assert.match(a, /^SEM-[2-9A-HJ-NP-Z]{5}$/); assert.notStrictEqual(a, b);
+  assert.strictEqual(g[1][0], 'S-17'); assert.strictEqual(g[6][0], '');
+  assert.strictEqual(E.get({ action: 'lookup', id: a, key: 'demo-key-123' }).person.name, 'New Guest One');
+});
+
 console.log(`\n${n} checks passed`);

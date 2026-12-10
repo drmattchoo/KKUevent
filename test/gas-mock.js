@@ -43,6 +43,7 @@ function makeEvent() {
       createTextOutput(text) { return { text, setMimeType() { return this; }, getContent() { return this.text; } }; }
     },
     LockService: { getDocumentLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Logger: { log() {} },
     console
   };
   vm.createContext(ctx);

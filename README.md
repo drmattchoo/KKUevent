@@ -29,17 +29,77 @@ The QR code holds only the participant ID, such as `TDCS-0001`. It holds no pers
 - A repeated send never creates a second row, because each check-in carries a unique client ID.
 - While offline, the duplicate warning uses what that phone has seen, so two phones offline at once can each check in the same person. The Sheet marks the later row as a duplicate once both are synced.
 
+## What every event Sheet must have
+
+Start from `templates/event-sheet-template.xlsx`. It has all four tabs ready. Then run Event Scanner, then Check sheet, which reports anything below that is missing.
+
+### Tabs
+
+| Tab | Who writes it | Purpose |
+|---|---|---|
+| Participants | Your registration team or form | One row per person. The scanner only reads it |
+| Config | You, once per event | Settings for the scanner |
+| Check-in log | The scanner only | One row per check-in. Do not edit or reorder its columns |
+| Read me | Optional | Notes for the team |
+
+The Participants and Check-in log tabs can have other names, as long as Config names them.
+
+### Participants: required columns
+
+| Column | Rules |
+|---|---|
+| RegID | The participant's private ID, which is the only thing inside the QR code. It must be unique, have no spaces, and never be reused or changed after the QR is sent. Use a random ID, such as `TDCS-7K3QX`, not a running number, so nobody can guess another person's code. Fill missing IDs makes these for you. The column name is set by `id_column`. |
+| Name | The name staff see after a scan. The column name is set by `name_column`. |
+
+A row with a name and no ID is an error. A fully empty row is skipped.
+
+### Participants: columns the scanner uses if Config names them
+
+| Column | Used by | Example values |
+|---|---|---|
+| Ticket type | `tag_field` and `tag_colors`, for the coloured band | Online, Onsite lecture, Lecture + Workshop |
+| Phone, Email | `search_fields`, for people without a QR | 081-234-5678 |
+| Payment | `status_field` and `status_ok_values`, for the amber warning | Pending, Paid, Waived |
+| Affiliation, Workshop room | `display_fields`, shown on the card | Faculty of Medicine, 4AB |
+
+Any column can be shown or searched. Add it to `display_fields` or `search_fields`.
+
+### Participants: columns other systems will want
+
+The scanner ignores these, but keeping them in the same tab lets one Sheet drive emails, certificates and receipts. The template includes them.
+
+| Column | Needed for |
+|---|---|
+| Name on certificate | Certificate generator, with title and spelling the person chose |
+| Email | Confirmation email with the QR, certificate delivery |
+| Receipt name, Receipt address, Tax ID | Receipts that participants claim from their organisation |
+| Registered at, QR sent at | Tracking the email queue |
+| Notes | Anything else |
+
+Attendance for certificates comes from the Check-in log. Count a person once per session and skip rows where Duplicate is `yes`.
+
+### Config: required settings
+
+Every setting has a default, so a Config tab with only `event_name` works if the Participants tab uses the default column names `RegID`, `Name`, `Affiliation`, `Ticket type`, `Phone` and `Email`. The full list is in the Config settings table below.
+
+### The QR code
+
+- Content is the RegID only, such as `TDCS-7K3QX`. A link ending in `?id=TDCS-7K3QX` also works.
+- Make the QR after the RegID is final. Changing a RegID later breaks the QR already sent.
+- Upper and lower case do not matter, and spaces around the ID are ignored.
+
 ## Set up a new event
 
-1. Make a Google Sheet for the event. Put participants in a tab with a header row. One column must hold the ID that goes into the QR code.
+1. Upload `templates/event-sheet-template.xlsx` to Google Drive and open it as a Google Sheet. Or use an existing Sheet that meets the rules above.
 2. In the Sheet, open Extensions, then Apps Script. Replace the editor contents with `apps-script/Code.gs` and save.
-3. Choose `setup` in the function menu and click Run. Approve the permission prompt. This adds the `Config` tab and the log tab, and a `Participants` tab if none exists.
+3. Choose `setup` in the function menu and click Run. Approve the permission prompt. This adds any missing `Config`, log and `Participants` tab. Reload the Sheet to see the Event Scanner menu.
 4. Fill in the `Config` tab. Each setting is explained in its third column. The main ones are below.
-5. Click Deploy, then New deployment. Choose Web app. Set Execute as to Me and Who has access to Anyone. Copy the URL that ends in `/exec`.
-6. Build the staff link:
+5. Add participants. Use Event Scanner, then Fill missing IDs, to give each one a random RegID. Then run Event Scanner, then Check sheet, and fix every error.
+6. Click Deploy, then New deployment. Choose Web app. Set Execute as to Me and Who has access to Anyone. Copy the URL that ends in `/exec`.
+7. Build the staff link:
    `https://<github-user>.github.io/kku-event-scanner/?api=<the /exec URL>`
    Add `&key=<access_key>` if you set one in Config.
-7. Send the link to staff. On first open each phone asks for the staff member's name. The phone then remembers the event, so the home-screen icon opens it directly.
+8. Send the link to staff. On first open each phone asks for the staff member's name. The phone then remembers the event, so the home-screen icon opens it directly.
 
 After changing `Code.gs`, use Deploy, then Manage deployments, then edit the existing deployment and pick New version. This keeps the same URL. Config changes take effect at once and need no redeploy.
 
@@ -61,6 +121,7 @@ After changing `Code.gs`, use Deploy, then Manage deployments, then edit the exi
 | status_field | Payment | Column to check. Leave blank to skip |
 | status_ok_values | Paid, Waived | Values that count as fine |
 | access_key | any text | Optional. If set, the link must carry `&key=` with this value |
+| id_prefix | TDCS | Start of IDs made by Fill missing IDs |
 
 ### Check-in log columns
 
@@ -97,7 +158,7 @@ POST bodies are sent as `text/plain` so the browser makes no CORS preflight, whi
 
 ```
 npm install
-npm test            # connector logic against two dummy events, 18 checks
+npm test            # connector logic, sheet checker and ID filler against two dummy events, 21 checks
 npm run dev         # local page plus two fake connectors on port 8787
 npm run test:e2e    # browser test with a fake camera showing a QR; needs ffmpeg and Chrome
 ```

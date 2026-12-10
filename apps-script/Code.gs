@@ -33,7 +33,8 @@ var DEFAULT_CONFIG = {
   items: '',
   status_field: '',
   status_ok_values: '',
-  access_key: ''
+  access_key: '',
+  id_prefix: 'EV'
 };
 
 var CONFIG_HELP = {
@@ -50,8 +51,11 @@ var CONFIG_HELP = {
   items: 'Things handed out at check-in, comma separated (e.g. Kit, Lunch). Blank = none.',
   status_field: 'Optional column to check (e.g. Payment). Blank = no check.',
   status_ok_values: 'Values of status_field that are OK, comma separated (e.g. Paid, Free).',
-  access_key: 'Optional. If set, the scanner link must include &key=this value.'
+  access_key: 'Optional. If set, the scanner link must include &key=this value.',
+  id_prefix: 'Start of new IDs made by "Fill missing IDs", e.g. TDCS gives TDCS-7K3QX.'
 };
+
+var ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // no 0/O, 1/I to avoid misreading
 
 var LOG_HEADERS = ['Timestamp', 'Session', 'ID', 'Name', 'Items given', 'Staff', 'Device',
                    'Client time', 'Client ID', 'Source', 'Duplicate'];
@@ -210,6 +214,115 @@ function checkin_(cfg, b) {
 }
 
 /* ---------------------------------------------------------------- setup helpers */
+
+/** Adds an "Event Scanner" menu to the Sheet. */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Event Scanner')
+    .addItem('Set up tabs', 'setup')
+    .addItem('Check sheet', 'checkSheet')
+    .addItem('Fill missing IDs', 'fillMissingIds')
+    .addToUi();
+}
+
+/**
+ * Checks that the Sheet has everything the scanner needs.
+ * Returns {errors:[], warnings:[], people:n}. Errors stop the scanner working;
+ * warnings are worth fixing before the event.
+ */
+function checkSheet() {
+  var report = validate_();
+  var text = report.errors.length || report.warnings.length
+    ? ['Errors:'].concat(report.errors.length ? report.errors : ['none'])
+        .concat(['', 'Warnings:'], report.warnings.length ? report.warnings : ['none']).join('\n')
+    : 'All good. ' + report.people + ' participants ready for check-in.';
+  alert_('Event Scanner check', text);
+  return report;
+}
+
+function validate_() {
+  var errors = [], warnings = [];
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss.getSheetByName('Config')) errors.push('No "Config" tab. Run "Set up tabs".');
+  var cfg = readConfig_();
+  var sh = ss.getSheetByName(cfg.participants_sheet);
+  if (!sh) {
+    errors.push('No participants tab named "' + cfg.participants_sheet + '".');
+    return { errors: errors, warnings: warnings, people: 0 };
+  }
+  var data = tableToObjects_(sh.getDataRange().getValues());
+  var has = function (c) { return data.headers.indexOf(c) >= 0; };
+  [['id_column', cfg.id_column], ['name_column', cfg.name_column]].forEach(function (p) {
+    if (!has(p[1])) errors.push(p[0] + ': column "' + p[1] + '" is not in the header row.');
+  });
+  cfg.display_fields.concat(cfg.search_fields).forEach(function (c) {
+    if (!has(c)) warnings.push('Column "' + c + '" in display_fields or search_fields is not in the header row.');
+  });
+  if (cfg.tag_field && !has(cfg.tag_field)) warnings.push('tag_field: column "' + cfg.tag_field + '" is not in the header row.');
+  if (cfg.status_field && !has(cfg.status_field)) errors.push('status_field: column "' + cfg.status_field + '" is not in the header row.');
+  if (cfg.status_field && !cfg.status_ok_values.length) warnings.push('status_field is set but status_ok_values is blank, so nobody is flagged.');
+  if (errors.length) return { errors: errors, warnings: warnings, people: 0 };
+
+  var seen = {}, people = 0, blank = 0, guessable = 0;
+  data.rows.forEach(function (r, i) {
+    var rowNo = i + 2;
+    var id = norm_(r[cfg.id_column]);
+    var named = String(r[cfg.name_column] || '').trim();
+    if (!id && !named) return;                       // empty row
+    if (!id) { blank++; return; }
+    people++;
+    if (!named) warnings.push('Row ' + rowNo + ': ID ' + id + ' has no name.');
+    if (seen[id]) errors.push('ID ' + id + ' is used twice, rows ' + seen[id] + ' and ' + rowNo + '.');
+    else seen[id] = rowNo;
+    if (/\s/.test(id)) errors.push('Row ' + rowNo + ': ID "' + id + '" contains a space.');
+    if (/^[A-Z]*-?0*\d{1,4}$/.test(id)) guessable++;
+    if (cfg.tag_field) {
+      var tag = String(r[cfg.tag_field] || '');
+      if (!tag) warnings.push('Row ' + rowNo + ': ' + cfg.tag_field + ' is blank.');
+      else if (Object.keys(cfg.tag_colors_map).length && !cfg.tag_colors_map[tag]) warnings.push('Row ' + rowNo + ': "' + tag + '" has no colour in tag_colors.');
+    }
+  });
+  if (blank) errors.push(blank + ' row(s) have a name but no ID. Use "Fill missing IDs".');
+  if (guessable) warnings.push(guessable + ' ID(s) look sequential, e.g. TDCS-0001, which anyone could guess. "Fill missing IDs" makes random ones.');
+  if (!people) warnings.push('No participants yet.');
+  return { errors: errors, warnings: uniq_(warnings), people: people };
+}
+
+/** Gives every participant row that has a name but no ID a random, unique ID. */
+function fillMissingIds() {
+  var cfg = readConfig_();
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(cfg.participants_sheet);
+  if (!sh) throw new Error('No tab named "' + cfg.participants_sheet + '"');
+  var values = sh.getDataRange().getValues();
+  var headers = values[0].map(function (h) { return String(h).trim(); });
+  var idCol = headers.indexOf(cfg.id_column), nameCol = headers.indexOf(cfg.name_column);
+  if (idCol < 0 || nameCol < 0) throw new Error('Header row needs "' + cfg.id_column + '" and "' + cfg.name_column + '"');
+  var used = {};
+  values.slice(1).forEach(function (r) { if (norm_(r[idCol])) used[norm_(r[idCol])] = true; });
+  var made = 0;
+  for (var i = 1; i < values.length; i++) {
+    if (norm_(values[i][idCol]) || !String(values[i][nameCol] || '').trim()) continue;
+    var id;
+    do { id = newId_(cfg.id_prefix); } while (used[id]);
+    used[id] = true;
+    sh.getRange(i + 1, idCol + 1, 1, 1).setValues([[id]]);
+    made++;
+  }
+  alert_('Event Scanner', made + ' new ID(s) added.');
+  return made;
+}
+
+function newId_(prefix) {
+  var s = '';
+  for (var i = 0; i < 5; i++) s += ID_ALPHABET.charAt(Math.floor(Math.random() * ID_ALPHABET.length));
+  return (String(prefix || 'EV').trim().toUpperCase() + '-' + s);
+}
+
+function alert_(title, text) {
+  try { SpreadsheetApp.getUi().alert(title, text, SpreadsheetApp.getUi().ButtonSet.OK); }
+  catch (e) { Logger.log(title + '\n' + text); }   // no UI when run from the editor or a trigger
+}
+
+function uniq_(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
 
 /** Run once from the Apps Script editor. Creates Config and Check-in log tabs if missing. */
 function setup() {
