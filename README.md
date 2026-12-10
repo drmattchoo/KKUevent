@@ -1,0 +1,116 @@
+# KKU Event Scanner
+
+A QR check-in page for KKU events. Staff open a private link on their phones, scan each participant's QR code, and tap Check in. Every check-in is written to the event's Google Sheet.
+
+The scanner knows nothing about any one event. Each event plugs in through its own Google Sheet, which holds a short standard script and a Config tab. A new event needs a new Sheet and a new link, and no code changes.
+
+## How it fits together
+
+1. **Scanner page.** This repository, served free by GitHub Pages. It reads QR codes with the phone's rear camera using html5-qrcode.
+2. **Connector.** `apps-script/Code.gs`, pasted into the event's Sheet and deployed as a web app. It offers lookup, check-in, search, an offline list and counts.
+3. **Data.** The event Sheet holds three tabs: the participant list, `Config`, and a check-in log that the connector creates.
+
+The QR code holds only the participant ID, such as `TDCS-0001`. It holds no personal data. A QR that contains a link ending in `?id=TDCS-0001` also works.
+
+## What staff see
+
+- After a scan, a card shows the name, a coloured tag for the ticket type, and the fields chosen in Config.
+- A red banner warns when the person has already checked in for the current session, with the time and the staff name of the first check-in.
+- An amber banner warns when a status column, such as payment, is not an accepted value.
+- Ticks for items handed out, such as a kit or a lunch coupon. Items given earlier are shown as already given.
+- A search box finds people by name, phone, email or ID for anyone without a QR. Pressing Enter on an ID opens it directly.
+- A session menu appears when the event has more than one check-in point, such as Day 1 and Day 2.
+
+## When the network drops
+
+- The page keeps a copy of the participant list on each phone, refreshed when the page opens.
+- Lookups and searches fall back to that copy.
+- Check-ins are saved on the phone and sent when the connection returns. The page retries every 15 seconds, and staff can tap Sync now.
+- A repeated send never creates a second row, because each check-in carries a unique client ID.
+- While offline, the duplicate warning uses what that phone has seen, so two phones offline at once can each check in the same person. The Sheet marks the later row as a duplicate once both are synced.
+
+## Set up a new event
+
+1. Make a Google Sheet for the event. Put participants in a tab with a header row. One column must hold the ID that goes into the QR code.
+2. In the Sheet, open Extensions, then Apps Script. Replace the editor contents with `apps-script/Code.gs` and save.
+3. Choose `setup` in the function menu and click Run. Approve the permission prompt. This adds the `Config` tab and the log tab, and a `Participants` tab if none exists.
+4. Fill in the `Config` tab. Each setting is explained in its third column. The main ones are below.
+5. Click Deploy, then New deployment. Choose Web app. Set Execute as to Me and Who has access to Anyone. Copy the URL that ends in `/exec`.
+6. Build the staff link:
+   `https://<github-user>.github.io/kku-event-scanner/?api=<the /exec URL>`
+   Add `&key=<access_key>` if you set one in Config.
+7. Send the link to staff. On first open each phone asks for the staff member's name. The phone then remembers the event, so the home-screen icon opens it directly.
+
+After changing `Code.gs`, use Deploy, then Manage deployments, then edit the existing deployment and pick New version. This keeps the same URL. Config changes take effect at once and need no redeploy.
+
+### Config settings
+
+| Setting | Example | Purpose |
+|---|---|---|
+| event_name | tDCS Conference 2027 | Title on the scanner |
+| participants_sheet | Participants | Tab with one row per person |
+| log_sheet | Check-in log | Tab where check-ins are written |
+| id_column | RegID | Column with the ID inside the QR |
+| name_column | Name | Column with the display name |
+| display_fields | Name, Affiliation, Ticket type, Workshop room | Columns shown after a scan |
+| search_fields | Name, Phone, Email | Columns the search looks in |
+| tag_field | Ticket type | Column that sets the coloured tag |
+| tag_colors | Onsite lecture=#1e6fd9; Lecture + Workshop=#e07b00 | Colour for each tag value |
+| sessions | Day 1, Day 2 | Check-in points. Leave blank for one |
+| items | Conference kit, Lunch coupon | Things handed out. Leave blank for none |
+| status_field | Payment | Column to check. Leave blank to skip |
+| status_ok_values | Paid, Waived | Values that count as fine |
+| access_key | any text | Optional. If set, the link must carry `&key=` with this value |
+
+### Check-in log columns
+
+Timestamp, Session, ID, Name, Items given, Staff, Device, Client time, Client ID, Source, Duplicate.
+
+Source is `online` or `offline`. Duplicate is `yes` when the person was already checked in for that session. Counts, certificate lists and reports should filter out rows where Duplicate is `yes`.
+
+## Security
+
+The link is the only gate. Anyone with the link can look up names and record check-ins, so share it only with staff. For each event:
+
+- Use the `?api=` link and keep it out of public pages. The `/exec` URL is long and hard to guess.
+- Set `access_key` if you want a second value in the link that you can change later.
+- After the event, archive the deployment in Apps Script under Manage deployments. The link then stops working.
+
+`events.json` can map a short name to a connector, as in `?event=tdcs2027`. Anything in that file is public, so use it only for events where that is acceptable.
+
+## Connector API
+
+Any backend that answers these calls with the same JSON can replace the Sheet, such as a database or a KKU system. All responses carry `ok: true` or `ok: false` with `error`.
+
+| Call | Returns |
+|---|---|
+| `GET ?action=config` | Event name, display fields, tag colours, sessions, items |
+| `GET ?action=lookup&id=&session=` | `found`, `person`, earlier `checkins`, `alreadyCheckedIn` |
+| `GET ?action=search&q=` | Up to 20 matching people |
+| `GET ?action=roster` | Everyone, with sessions already checked in, for offline use |
+| `GET ?action=stats` | Total and checked-in count per session |
+| `POST {action:"checkin", id, session, items, staff, device, clientId, clientTime, source}` | `recorded`, `duplicate`, `firstCheckin`, `person` |
+
+POST bodies are sent as `text/plain` so the browser makes no CORS preflight, which Apps Script cannot answer.
+
+## Development and tests
+
+```
+npm install
+npm test            # connector logic against two dummy events, 18 checks
+npm run dev         # local page plus two fake connectors on port 8787
+npm run test:e2e    # browser test with a fake camera showing a QR; needs ffmpeg and Chrome
+```
+
+`npm run dev` serves:
+
+- tDCS demo: `http://localhost:8787/?api=http://localhost:8787/exec/tdcs`. Two sessions, items, a payment check.
+- Seminar demo: `http://localhost:8787/?api=http://localhost:8787/exec/seminar&key=demo-key-123`. Different column names, no sessions, no items, an access key.
+
+`http://localhost:8787/admin?down=1` makes the fake connectors fail, to test offline mode. `?down=0` restores them.
+
+The test suite runs the real `Code.gs` in Node against stand-ins for SpreadsheetApp, ContentService and LockService, found in `test/gas-mock.js`.
+
+## Licence
+
+html5-qrcode 2.3.8 is included in `vendor/` under the Apache 2.0 licence.

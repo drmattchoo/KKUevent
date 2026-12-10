@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#123b6d">
+  <title>KKU Event Scanner</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="top">
+    <div class="title">
+      <div id="eventName">KKU Event Scanner</div>
+      <div id="subline" class="muted"></div>
+    </div>
+    <div id="net" class="pill" title="Connection">…</div>
+  </header>
+
+  <!-- Shown when the page is opened without an event link -->
+  <section id="setup" class="panel hidden">
+    <h2>No event selected</h2>
+    <p>Open the private link you were given for your event. It looks like
+      <code>…/kku-event-scanner/?event=tdcs2027</code> or
+      <code>…/?api=https://script.google.com/…/exec</code>.</p>
+    <label>Or paste the event's connector URL
+      <input id="setupApi" type="url" placeholder="https://script.google.com/macros/s/…/exec">
+    </label>
+    <button id="setupGo" class="primary">Open</button>
+  </section>
+
+  <!-- Staff name, asked once per phone -->
+  <section id="staffPanel" class="panel hidden">
+    <h2>Who is scanning?</h2>
+    <p class="muted">Your name is saved on this phone and written next to each check-in.</p>
+    <input id="staffName" type="text" autocomplete="name" placeholder="e.g. Sophida">
+    <button id="staffSave" class="primary">Start</button>
+  </section>
+
+  <main id="main" class="hidden">
+    <div id="controls">
+      <label id="sessionWrap" class="hidden">Session
+        <select id="session"></select>
+      </label>
+      <div id="stats" class="muted"></div>
+    </div>
+
+    <div id="reader"></div>
+    <div id="camMsg" class="muted center"></div>
+
+    <div class="row">
+      <button id="btnSearch">Search name, phone or ID</button>
+    </div>
+
+    <section id="searchPanel" class="panel hidden">
+      <input id="q" type="search" placeholder="Name, phone, email or ID (Enter opens an ID)" enterkeyhint="go" autocomplete="off">
+      <div id="results"></div>
+    </section>
+
+    <section id="card" class="hidden">
+      <div id="tagBand"></div>
+      <div id="dupWarn" class="warn hidden"></div>
+      <div id="statusWarn" class="warn amber hidden"></div>
+      <h2 id="pName"></h2>
+      <div id="pId" class="muted"></div>
+      <dl id="pFields"></dl>
+      <div id="pHistory" class="muted"></div>
+      <div id="itemsWrap" class="hidden">
+        <div class="label">Given now</div>
+        <div id="items"></div>
+      </div>
+      <div class="row">
+        <button id="btnCancel">Cancel</button>
+        <button id="btnCheckin" class="primary">Check in</button>
+      </div>
+    </section>
+
+    <footer>
+      <span id="queueInfo"></span>
+      <button id="btnSync" class="link">Sync now</button>
+      <button id="btnRoster" class="link">Refresh offline list</button>
+      <button id="btnStaff" class="link">Change name</button>
+    </footer>
+  </main>
+
+  <div id="toast" class="hidden"></div>
+
+  <script src="vendor/html5-qrcode.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

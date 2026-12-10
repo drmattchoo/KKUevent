@@ -1,0 +1,8 @@
+{
+  "name": "KKU Event Scanner",
+  "short_name": "Scanner",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#123b6d"
+}

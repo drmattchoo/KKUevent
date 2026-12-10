@@ -1,0 +1,15 @@
+{
+  "name": "kku-event-scanner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Event-agnostic QR check-in scanner for KKU events (GitHub Pages + Google Apps Script)",
+  "scripts": {
+    "dev": "node test/server.js",
+    "test": "node test/connector.test.js",
+    "test:e2e": "node test/make-fake-camera.js && node test/e2e.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0",
+    "qrcode": "^1.5.4"
+  }
+}
