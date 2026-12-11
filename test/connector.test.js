@@ -94,6 +94,7 @@ console.log('Fresh Sheet: setup() creates tabs');
 t('setup on empty spreadsheet', () => {
   const E = makeEvent();
   E.ctx.setup();
+  assert.strictEqual(E.ss.tz, 'Asia/Bangkok');
   assert.ok(E.ss.getSheetByName('Config')); assert.ok(E.ss.getSheetByName('Participants')); assert.ok(E.ss.getSheetByName('Check-in log'));
   assert.deepStrictEqual(E.ss.getSheetByName('Participants').values[0].slice(0, 2), ['RegID', 'Name']);
   assert.ok(E.get({ action: 'config' }).ok);
@@ -104,6 +105,7 @@ t('checkSheet passes on demo A but warns about sequential IDs', () => {
   const r = A.ctx.checkSheet();
   assert.strictEqual(r.errors.length, 0, r.errors.join(';')); assert.strictEqual(r.people, 4);
   assert.ok(r.warnings.some(w => /look sequential/.test(w)));
+  assert.ok(r.warnings.some(w => /time zone is America/.test(w)));
 });
 t('checkSheet catches missing columns, duplicate and blank IDs', () => {
   const E = tdcsDemo();

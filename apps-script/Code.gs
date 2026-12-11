@@ -57,6 +57,8 @@ var CONFIG_HELP = {
   pin_column: 'Optional column with a 6-digit PIN. Staff can type the PIN instead of scanning. Fill missing IDs also fills PINs.'
 };
 
+var TIME_ZONE = 'Asia/Bangkok';   // check-in times are written in this zone
+
 var ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // no 0/O, 1/I to avoid misreading
 
 var LOG_HEADERS = ['Timestamp', 'Session', 'ID', 'Name', 'Items given', 'Staff', 'Device',
@@ -240,6 +242,7 @@ function validate_() {
   var errors = [], warnings = [];
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   if (!ss.getSheetByName('Config')) errors.push('No "Config" tab. Run "Set up tabs".');
+  if (ss.getSpreadsheetTimeZone() !== TIME_ZONE) warnings.push('Sheet time zone is ' + ss.getSpreadsheetTimeZone() + ', so check-in times will be wrong. Run "Set up tabs" or change it in File > Settings.');
   var cfg = readConfig_();
   var sh = ss.getSheetByName(cfg.participants_sheet);
   if (!sh) {
@@ -347,6 +350,7 @@ function uniq_(a) { return a.filter(function (x, i) { return a.indexOf(x) === i;
 /** Run once from the Apps Script editor. Creates Config and Check-in log tabs if missing. */
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (ss.getSpreadsheetTimeZone() !== TIME_ZONE) ss.setSpreadsheetTimeZone(TIME_ZONE);
   var cfgSheet = ss.getSheetByName('Config');
   if (!cfgSheet) {
     cfgSheet = ss.insertSheet('Config');

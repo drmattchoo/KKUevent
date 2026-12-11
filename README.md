@@ -96,7 +96,7 @@ Every setting has a default, so a Config tab with only `event_name` works if the
 
 1. Upload `templates/event-sheet-template.xlsx` to Google Drive and open it as a Google Sheet. Or use an existing Sheet that meets the rules above.
 2. In the Sheet, open Extensions, then Apps Script. Replace the editor contents with `apps-script/Code.gs` and save.
-3. Choose `setup` in the function menu and click Run. Approve the permission prompt. This adds any missing `Config`, log and `Participants` tab. Reload the Sheet to see the Event Scanner menu.
+3. Choose `setup` in the function menu and click Run. Approve the permission prompt. This sets the Sheet's time zone to Bangkok and adds any missing `Config`, log and `Participants` tab. Reload the Sheet to see the Event Scanner menu.
 4. Fill in the `Config` tab. Each setting is explained in its third column. The main ones are below.
 5. Add participants. Use Event Scanner, then Fill missing IDs, to give each one a random RegID. Then run Event Scanner, then Check sheet, and fix every error.
 6. Click Deploy, then New deployment. Choose Web app. Set Execute as to Me and Who has access to Anyone. Copy the URL that ends in `/exec`.

@@ -28,7 +28,9 @@ class Sheet {
 }
 
 class Spreadsheet {
-  constructor() { this.sheets = {}; }
+  constructor() { this.sheets = {}; this.tz = 'America/Los_Angeles'; }
+  getSpreadsheetTimeZone() { return this.tz; }
+  setSpreadsheetTimeZone(t) { this.tz = t; }
   getSheetByName(n) { return this.sheets[n] || null; }
   insertSheet(n) { this.sheets[n] = new Sheet(n, []); return this.sheets[n]; }
   addSheet(n, values) { this.sheets[n] = new Sheet(n, values); return this.sheets[n]; }
