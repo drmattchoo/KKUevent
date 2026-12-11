@@ -1,5 +1,7 @@
 # KKU Event Scanner
 
+Live page: https://drmattchoo.github.io/KKUevent/ once GitHub Pages is on.
+
 A QR check-in page for KKU events. Staff open a private link on their phones, scan each participant's QR code, and tap Check in. Every check-in is written to the event's Google Sheet.
 
 The scanner knows nothing about any one event. Each event plugs in through its own Google Sheet, which holds a short standard script and a Config tab. A new event needs a new Sheet and a new link, and no code changes.
@@ -97,7 +99,7 @@ Every setting has a default, so a Config tab with only `event_name` works if the
 5. Add participants. Use Event Scanner, then Fill missing IDs, to give each one a random RegID. Then run Event Scanner, then Check sheet, and fix every error.
 6. Click Deploy, then New deployment. Choose Web app. Set Execute as to Me and Who has access to Anyone. Copy the URL that ends in `/exec`.
 7. Build the staff link:
-   `https://<github-user>.github.io/kku-event-scanner/?api=<the /exec URL>`
+   `https://drmattchoo.github.io/KKUevent/?api=<the /exec URL>`
    Add `&key=<access_key>` if you set one in Config.
 8. Send the link to staff. On first open each phone asks for the staff member's name. The phone then remembers the event, so the home-screen icon opens it directly.
 
