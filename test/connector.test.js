@@ -131,4 +131,25 @@ t('fillMissingIds makes unique random IDs with the prefix and leaves others alon
   assert.strictEqual(E.get({ action: 'lookup', id: a, key: 'demo-key-123' }).person.name, 'New Guest One');
 });
 
+console.log('PIN column');
+t('PIN: fill, look up, check in under the real ID, validate', () => {
+  const E = tdcsDemo();
+  const cfg = E.ss.getSheetByName('Config').values; cfg.push(['pin_column', 'PIN', '']);
+  const rows = E.ss.getSheetByName('Participants').values;
+  rows[0].push('PIN'); rows.slice(1).forEach(r => r.push(''));
+  assert.ok(E.ctx.checkSheet().errors.some(e => /4 row\(s\) have no PIN/.test(e)));
+  E.ctx.fillMissingIds();
+  const pins = rows.slice(1).map(r => r[8]);
+  pins.forEach(p => assert.match(p, /^\d{6}$/)); assert.strictEqual(new Set(pins).size, 4);
+  assert.strictEqual(E.ctx.checkSheet().errors.length, 0);
+  const r = E.get({ action: 'lookup', id: pins[1], session: 'Day 1' });
+  assert.strictEqual(r.person.id, 'TDCS-0002');
+  const c = E.post({ action: 'checkin', id: pins[1], session: 'Day 1', clientId: 'p1' });
+  assert.ok(c.recorded); assert.strictEqual(E.ss.getSheetByName('Check-in log').values[1][2], 'TDCS-0002');
+  assert.strictEqual(E.get({ action: 'lookup', id: 'TDCS-0002', session: 'Day 1' }).alreadyCheckedIn, true);
+  assert.strictEqual(E.get({ action: 'roster' }).people[1].pin, pins[1]);
+  rows[2][8] = pins[0];
+  assert.ok(E.ctx.checkSheet().errors.some(e => /PIN .* is used twice/.test(e)));
+});
+
 console.log(`\n${n} checks passed`);

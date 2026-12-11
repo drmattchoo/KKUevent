@@ -240,7 +240,9 @@
 
   function rosterFind(id) {
     if (!state.roster) return null;
-    for (var i = 0; i < state.roster.people.length; i++) if (state.roster.people[i].id === id) return state.roster.people[i];
+    var ppl = state.roster.people, i;
+    for (i = 0; i < ppl.length; i++) if (ppl[i].id === id) return ppl[i];
+    for (i = 0; i < ppl.length; i++) if (ppl[i].pin && ppl[i].pin === id) return ppl[i];
     return null;
   }
   function rosterAlready(p) { return (p.checkedSessions || []).indexOf(state.session) >= 0; }

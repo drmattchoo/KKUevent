@@ -34,7 +34,8 @@ var DEFAULT_CONFIG = {
   status_field: '',
   status_ok_values: '',
   access_key: '',
-  id_prefix: 'EV'
+  id_prefix: 'EV',
+  pin_column: ''
 };
 
 var CONFIG_HELP = {
@@ -52,7 +53,8 @@ var CONFIG_HELP = {
   status_field: 'Optional column to check (e.g. Payment). Blank = no check.',
   status_ok_values: 'Values of status_field that are OK, comma separated (e.g. Paid, Free).',
   access_key: 'Optional. If set, the scanner link must include &key=this value.',
-  id_prefix: 'Start of new IDs made by "Fill missing IDs", e.g. TDCS gives TDCS-7K3QX.'
+  id_prefix: 'Start of new IDs made by "Fill missing IDs", e.g. TDCS gives TDCS-7K3QX.',
+  pin_column: 'Optional column with a 6-digit PIN. Staff can type the PIN instead of scanning. Fill missing IDs also fills PINs.'
 };
 
 var ID_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // no 0/O, 1/I to avoid misreading
@@ -96,12 +98,9 @@ function doPost(e) {
 function lookup_(cfg, id, session) {
   id = norm_(id);
   if (!id) throw new Error('Missing id');
-  var data = readParticipants_(cfg);
-  var row = null;
-  for (var i = 0; i < data.rows.length; i++) {
-    if (norm_(data.rows[i][cfg.id_column]) === id) { row = data.rows[i]; break; }
-  }
+  var row = findRow_(cfg, readParticipants_(cfg), id);
   if (!row) return { found: false, id: id };
+  id = norm_(row[cfg.id_column]);   // a PIN was typed: switch to the real ID
   var history = readLog_(cfg).filter(function (r) { return norm_(r.ID) === id && r.Duplicate !== 'yes'; });
   return {
     found: true,
@@ -141,6 +140,7 @@ function roster_(cfg) {
   return {
     people: data.rows.filter(function (r) { return norm_(r[cfg.id_column]); }).map(function (r) {
       var v = personView_(cfg, r);
+      if (cfg.pin_column) v.pin = norm_(r[cfg.pin_column]);   // lets staff type a PIN while offline
       v.checkedSessions = (cfg.sessions.length ? cfg.sessions : ['']).filter(function (s) {
         return done[v.id + '|' + s];
       });
@@ -178,12 +178,9 @@ function checkin_(cfg, b) {
   var lock = LockService.getDocumentLock();
   lock.waitLock(20000);
   try {
-    var data = readParticipants_(cfg);
-    var row = null;
-    for (var i = 0; i < data.rows.length; i++) {
-      if (norm_(data.rows[i][cfg.id_column]) === id) { row = data.rows[i]; break; }
-    }
+    var row = findRow_(cfg, readParticipants_(cfg), id);
     if (!row) return { found: false, id: id };
+    id = norm_(row[cfg.id_column]);
 
     var log = readLog_(cfg);
     // Same phone retrying the same queued scan: don't write twice.
@@ -258,11 +255,12 @@ function validate_() {
     if (!has(c)) warnings.push('Column "' + c + '" in display_fields or search_fields is not in the header row.');
   });
   if (cfg.tag_field && !has(cfg.tag_field)) warnings.push('tag_field: column "' + cfg.tag_field + '" is not in the header row.');
+  if (cfg.pin_column && !has(cfg.pin_column)) errors.push('pin_column: column "' + cfg.pin_column + '" is not in the header row.');
   if (cfg.status_field && !has(cfg.status_field)) errors.push('status_field: column "' + cfg.status_field + '" is not in the header row.');
   if (cfg.status_field && !cfg.status_ok_values.length) warnings.push('status_field is set but status_ok_values is blank, so nobody is flagged.');
   if (errors.length) return { errors: errors, warnings: warnings, people: 0 };
 
-  var seen = {}, people = 0, blank = 0, guessable = 0;
+  var seen = {}, pins = {}, people = 0, blank = 0, guessable = 0, noPin = 0;
   data.rows.forEach(function (r, i) {
     var rowNo = i + 2;
     var id = norm_(r[cfg.id_column]);
@@ -273,6 +271,13 @@ function validate_() {
     if (!named) warnings.push('Row ' + rowNo + ': ID ' + id + ' has no name.');
     if (seen[id]) errors.push('ID ' + id + ' is used twice, rows ' + seen[id] + ' and ' + rowNo + '.');
     else seen[id] = rowNo;
+    if (cfg.pin_column) {
+      var pin = norm_(r[cfg.pin_column]);
+      if (!pin) noPin++;
+      else if (pins[pin]) errors.push('PIN ' + pin + ' is used twice, rows ' + pins[pin] + ' and ' + rowNo + '.');
+      else pins[pin] = rowNo;
+      if (pin && seen[pin]) errors.push('PIN ' + pin + ' on row ' + rowNo + ' is the same as an ID.');
+    }
     if (/\s/.test(id)) errors.push('Row ' + rowNo + ': ID "' + id + '" contains a space.');
     if (/^[A-Z]*-?0*\d{1,4}$/.test(id)) guessable++;
     if (cfg.tag_field) {
@@ -282,6 +287,7 @@ function validate_() {
     }
   });
   if (blank) errors.push(blank + ' row(s) have a name but no ID. Use "Fill missing IDs".');
+  if (noPin) errors.push(noPin + ' row(s) have no PIN. Use "Fill missing IDs".');
   if (guessable) warnings.push(guessable + ' ID(s) look sequential, e.g. TDCS-0001, which anyone could guess. "Fill missing IDs" makes random ones.');
   if (!people) warnings.push('No participants yet.');
   return { errors: errors, warnings: uniq_(warnings), people: people };
@@ -296,18 +302,32 @@ function fillMissingIds() {
   var headers = values[0].map(function (h) { return String(h).trim(); });
   var idCol = headers.indexOf(cfg.id_column), nameCol = headers.indexOf(cfg.name_column);
   if (idCol < 0 || nameCol < 0) throw new Error('Header row needs "' + cfg.id_column + '" and "' + cfg.name_column + '"');
+  var pinCol = cfg.pin_column ? headers.indexOf(cfg.pin_column) : -1;
+  if (cfg.pin_column && pinCol < 0) throw new Error('Header row needs "' + cfg.pin_column + '"');
   var used = {};
-  values.slice(1).forEach(function (r) { if (norm_(r[idCol])) used[norm_(r[idCol])] = true; });
-  var made = 0;
+  values.slice(1).forEach(function (r) {
+    if (norm_(r[idCol])) used[norm_(r[idCol])] = true;
+    if (pinCol >= 0 && norm_(r[pinCol])) used[norm_(r[pinCol])] = true;
+  });
+  var made = 0, madePins = 0;
   for (var i = 1; i < values.length; i++) {
-    if (norm_(values[i][idCol]) || !String(values[i][nameCol] || '').trim()) continue;
-    var id;
-    do { id = newId_(cfg.id_prefix); } while (used[id]);
-    used[id] = true;
-    sh.getRange(i + 1, idCol + 1, 1, 1).setValues([[id]]);
-    made++;
+    if (!String(values[i][nameCol] || '').trim()) continue;
+    if (!norm_(values[i][idCol])) {
+      var id;
+      do { id = newId_(cfg.id_prefix); } while (used[id]);
+      used[id] = true;
+      sh.getRange(i + 1, idCol + 1, 1, 1).setValues([[id]]);
+      made++;
+    }
+    if (pinCol >= 0 && !norm_(values[i][pinCol])) {
+      var pin;
+      do { pin = String(100000 + Math.floor(Math.random() * 900000)); } while (used[pin]);
+      used[pin] = true;
+      sh.getRange(i + 1, pinCol + 1, 1, 1).setValues([[pin]]);
+      madePins++;
+    }
   }
-  alert_('Event Scanner', made + ' new ID(s) added.');
+  alert_('Event Scanner', made + ' new ID(s)' + (pinCol >= 0 ? ' and ' + madePins + ' PIN(s)' : '') + ' added.');
   return made;
 }
 
@@ -458,6 +478,16 @@ function personView_(cfg, row) {
     view.statusOk = cfg.status_ok_values.length === 0 || cfg.status_ok_values.indexOf(s.toLowerCase()) >= 0;
   }
   return view;
+}
+
+/** Finds a participant by ID, or by PIN when pin_column is set. */
+function findRow_(cfg, data, key) {
+  var i;
+  for (i = 0; i < data.rows.length; i++) if (norm_(data.rows[i][cfg.id_column]) === key) return data.rows[i];
+  if (cfg.pin_column) {
+    for (i = 0; i < data.rows.length; i++) if (norm_(data.rows[i][cfg.pin_column]) === key) return data.rows[i];
+  }
+  return null;
 }
 
 function list_(s) {

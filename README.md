@@ -53,7 +53,9 @@ The Participants and Check-in log tabs can have other names, as long as Config n
 | RegID | The participant's private ID, which is the only thing inside the QR code. It must be unique, have no spaces, and never be reused or changed after the QR is sent. Use a random ID, such as `TDCS-7K3QX`, not a running number, so nobody can guess another person's code. Fill missing IDs makes these for you. The column name is set by `id_column`. |
 | Name | The name staff see after a scan. The column name is set by `name_column`. |
 
-A row with a name and no ID is an error. A fully empty row is skipped.
+| PIN | Optional. A 6-digit code the participant can read out if they have no QR. Staff type it in the search box and press Enter. Turn it on by setting `pin_column` to PIN. It must be unique, and Fill missing IDs fills it too. |
+
+A row with a name and no ID is an error. A fully empty row is skipped. Check-ins made with a PIN are logged under the RegID.
 
 ### Participants: columns the scanner uses if Config names them
 
@@ -124,6 +126,7 @@ After changing `Code.gs`, use Deploy, then Manage deployments, then edit the exi
 | status_ok_values | Paid, Waived | Values that count as fine |
 | access_key | any text | Optional. If set, the link must carry `&key=` with this value |
 | id_prefix | TDCS | Start of IDs made by Fill missing IDs |
+| pin_column | PIN | Optional column with a 6-digit PIN that staff can type instead of scanning |
 
 ### Check-in log columns
 
@@ -160,7 +163,7 @@ POST bodies are sent as `text/plain` so the browser makes no CORS preflight, whi
 
 ```
 npm install
-npm test            # connector logic, sheet checker and ID filler against two dummy events, 21 checks
+npm test            # connector logic, sheet checker and ID filler against two dummy events, 22 checks
 npm run dev         # local page plus two fake connectors on port 8787
 npm run test:e2e    # browser test with a fake camera showing a QR; needs ffmpeg and Chrome
 ```
