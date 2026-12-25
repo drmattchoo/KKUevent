@@ -196,9 +196,9 @@ function checkin_(cfg, b) {
     var duplicate = earlier.length > 0;
     var items = (b.items || []).filter(function (it) { return cfg.items.indexOf(it) >= 0; });
     logSheet_(cfg).appendRow([
-      new Date(), session, id, String(row[cfg.name_column] || ''), items.join(', '),
-      String(b.staff || ''), String(b.device || ''), String(b.clientTime || ''),
-      String(b.clientId || ''), String(b.source || 'online'), duplicate ? 'yes' : ''
+      new Date(), session, id, text_(row[cfg.name_column]), items.join(', '),
+      text_(b.staff), text_(b.device), text_(b.clientTime),
+      text_(b.clientId), text_(b.source || 'online'), duplicate ? 'yes' : ''
     ]);
     return {
       found: true,
@@ -492,6 +492,12 @@ function findRow_(cfg, data, key) {
     for (i = 0; i < data.rows.length; i++) if (norm_(data.rows[i][cfg.pin_column]) === key) return data.rows[i];
   }
   return null;
+}
+
+/** Names and staff input go into the log as plain text: a leading = + - @ must not run as a formula. */
+function text_(v) {
+  v = String(v == null ? '' : v);
+  return /^[=+\-@]/.test(v) ? "'" + v : v;
 }
 
 function list_(s) {
