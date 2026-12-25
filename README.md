@@ -120,6 +120,7 @@ After changing `Code.gs`, use Deploy, then Manage deployments, then edit the exi
 | search_fields | Name, Phone, Email | Columns the search looks in |
 | tag_field | Ticket type | Column that sets the coloured tag |
 | tag_colors | Onsite lecture=#1e6fd9; Lecture + Workshop=#e07b00 | Colour for each tag value |
+| tag_labels | Online=ONLINE ONLY | Optional words shown on the coloured band instead of the tag value |
 | sessions | Day 1, Day 2 | Check-in points. Leave blank for one |
 | items | Conference kit, Lunch coupon | Things handed out. Leave blank for none |
 | status_field | Payment | Column to check. Leave blank to skip |

@@ -29,6 +29,7 @@ var DEFAULT_CONFIG = {
   search_fields: 'Name, Phone, Email',
   tag_field: 'Ticket type',
   tag_colors: '',
+  tag_labels: '',
   sessions: '',
   items: '',
   status_field: '',
@@ -48,6 +49,7 @@ var CONFIG_HELP = {
   search_fields: 'Columns used by the name/phone search, comma separated.',
   tag_field: 'Column whose value picks the coloured tag (e.g. ticket type).',
   tag_colors: 'value=colour pairs separated by ; e.g. Onsite=#1e6fd9; Workshop=#e07b00',
+  tag_labels: 'Optional words shown on the band instead of the value, e.g. Online=ONLINE ONLY. Same format as tag_colors.',
   sessions: 'Check-in points, comma separated (e.g. Day 1, Day 2). Blank = one check-in.',
   items: 'Things handed out at check-in, comma separated (e.g. Kit, Lunch). Blank = none.',
   status_field: 'Optional column to check (e.g. Payment). Blank = no check.',
@@ -403,12 +405,18 @@ function readConfig_() {
   cfg.sessions = list_(cfg.sessions);
   cfg.items = list_(cfg.items);
   cfg.status_ok_values = list_(cfg.status_ok_values).map(function (v) { return v.toLowerCase(); });
-  cfg.tag_colors_map = {};
-  String(cfg.tag_colors || '').split(';').forEach(function (pair) {
-    var i = pair.indexOf('=');
-    if (i > 0) cfg.tag_colors_map[pair.slice(0, i).trim()] = pair.slice(i + 1).trim();
-  });
+  cfg.tag_colors_map = pairs_(cfg.tag_colors);
+  cfg.tag_labels_map = pairs_(cfg.tag_labels);
   return cfg;
+}
+
+function pairs_(text) {
+  var map = {};
+  String(text || '').split(';').forEach(function (pair) {
+    var i = pair.indexOf('=');
+    if (i > 0) map[pair.slice(0, i).trim()] = pair.slice(i + 1).trim();
+  });
+  return map;
 }
 
 function publicConfig_(cfg) {
@@ -473,7 +481,7 @@ function personView_(cfg, row) {
     id: norm_(row[cfg.id_column]),
     name: String(row[cfg.name_column] || ''),
     fields: fields,
-    tag: tag,
+    tag: cfg.tag_labels_map[tag] || tag,
     tagColor: cfg.tag_colors_map[tag] || ''
   };
   if (cfg.status_field) {

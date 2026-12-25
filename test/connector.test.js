@@ -154,4 +154,13 @@ t('PIN: fill, look up, check in under the real ID, validate', () => {
   assert.ok(E.ctx.checkSheet().errors.some(e => /PIN .* is used twice/.test(e)));
 });
 
+t('tag_labels changes only the words staff see', () => {
+  const F = tdcsDemo(), cfg = F.ss.getSheetByName('Config').values;
+  cfg.push(['tag_labels', 'Lecture + Workshop=ROOM OK', '']);
+  const p = F.get({ action: 'lookup', id: 'TDCS-0002', session: 'Day 1' }).person;
+  assert.strictEqual(p.tag, 'ROOM OK'); assert.strictEqual(p.tagColor, '#e07b00'); assert.strictEqual(p.fields['Ticket type'], 'Lecture + Workshop');
+  assert.strictEqual(F.get({ action: 'roster' }).people[1].tag, 'ROOM OK');
+  assert.strictEqual(F.ctx.checkSheet().errors.length, 0);
+});
+
 console.log(`\n${n} checks passed`);
